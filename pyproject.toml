@@ -1,0 +1,22 @@
+[project]
+name = "win-locksmith-py-build"
+version = "0.0.0"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "packaging==26.3",
+    "wheel==0.48.0",
+]
+
+[project.urls]
+Repository = "https://github.com/Noai-oss/win-locksmith-py"
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.0",
+    "twine>=7.0.0",
+]

@@ -1,0 +1,94 @@
+# Adapted for Locksmith on Windows from https://github.com/Noai-oss/ag-cli-py (Apache-2.0).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      source_sha:
+        type: string
+        default: ""
+    outputs:
+      artifact_id:
+        value: ${{ jobs.build.outputs.artifact_id }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ inputs.source_sha && format('release-ci-{0}', github.run_id) || format('ci-{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ inputs.source_sha == '' }}
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: false
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked python -m unittest discover -s tests -v
+      - run: rustup target add aarch64-pc-windows-msvc
+      - run: uv run --locked python build.py --output-dir "$env:RUNNER_TEMP/wheels"
+      - run: uv run --locked twine check --strict "$env:RUNNER_TEMP/wheels/*.whl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
+        with:
+          name: wheels-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wheels/*.whl
+          if-no-files-found: error
+          retention-days: 30
+
+  smoke:
+    needs: build
+    name: Smoke (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            platform: win_amd64
+            arch: x64
+          - os: windows-11-arm
+            platform: win_arm64
+            arch: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+          architecture: ${{ matrix.arch }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: dist
+      - name: Verify installation and scan an open file
+        env:
+          WHEEL_PLATFORM: ${{ matrix.platform }}
+        run: python -m scripts.smoke "dist/*-$env:WHEEL_PLATFORM.whl" --scan
+
+  ci-result:
+    name: CI result
+    if: ${{ always() }}
+    needs: [build, smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every build and runtime check
+        run: test "${{ needs.build.result }}" = success && test "${{ needs.smoke.result }}" = success
