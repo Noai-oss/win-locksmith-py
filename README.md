@@ -1,10 +1,12 @@
 # win-locksmith-py
 
+[![PyPI version](https://img.shields.io/pypi/v/win-locksmith-py.svg)](https://pypi.org/project/win-locksmith-py/) [![Monthly downloads](https://img.shields.io/pypi/dm/win-locksmith-py)](https://pypistats.org/packages/win-locksmith-py)
+
 [Locksmith](https://github.com/wangfu91/locksmith) finds Windows processes holding a file or using a directory. This unofficial distribution builds the Rust CLI from the published [win-locksmith crate](https://crates.io/crates/win-locksmith). The wheel installs `locksmith.exe` directly. No Rust toolchain is needed to use it.
 
 ## Install on Windows
 
-After publication, use a native x64 or ARM64 Python environment and run
+Install Locksmith with uv using a native x64 or ARM64 Python environment.
 
 ```powershell
 uv tool install win-locksmith-py
