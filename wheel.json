@@ -4,5 +4,15 @@
   "sha256": "5dc15e9fca1dd69ee6d0d0bd0bfd1eba5a3aabb851e7ad5fcf1d98639e00f290",
   "description": "Find processes locking files and directories on Windows",
   "homepage": "https://github.com/wangfu91/locksmith",
-  "license": "MIT AND Apache-2.0 AND MPL-2.0 AND Unicode-3.0"
+  "license": "MIT AND Apache-2.0 AND MPL-2.0 AND Unicode-3.0",
+  "release": {
+    "win_amd64": {
+      "asset": "locksmith_x64.exe",
+      "sha256": "ef34e0ab523d085c6550eba743d36d6dcfa7240a437c073558222210a6d036a0"
+    },
+    "win_arm64": {
+      "asset": "locksmith_arm64.exe",
+      "sha256": "8160d736b516ae9f1a45da5c3fb084f6bd0956640bed8ac880dd5e5ec1cecb6a"
+    }
+  }
 }
