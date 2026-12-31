@@ -39,5 +39,6 @@ jobs:
           commit-message: ":arrow_up: deps: update win-locksmith to ${{ steps.update.outputs.version }}"
           title: ":arrow_up: deps: update win-locksmith to ${{ steps.update.outputs.version }}"
           body: |
-            [Review the new crate](https://crates.io/crates/win-locksmith/${{ steps.update.outputs.version }}) and its checksum in wheel.json.
+            Review the [crate](https://crates.io/crates/win-locksmith/${{ steps.update.outputs.version }}) and the checksums in `wheel.json`.
+            A `release` section pins both [upstream binaries](https://github.com/wangfu91/locksmith/releases). Without it both platforms build from source.
             Check upstream changes, licenses and both Windows smoke tests before merging.

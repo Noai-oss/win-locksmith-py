@@ -39,7 +39,11 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked python -m unittest discover -s tests -v
-      - run: rustup target add aarch64-pc-windows-msvc
+      - name: Install the ARM64 Rust target for source builds
+        run: |
+          if (-not (Get-Content -Raw wheel.json | ConvertFrom-Json).release) {
+            rustup target add aarch64-pc-windows-msvc
+          }
       - run: uv run --locked python build.py --output-dir "$env:RUNNER_TEMP/wheels"
       - run: uv run --locked twine check --strict "$env:RUNNER_TEMP/wheels/*.whl"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

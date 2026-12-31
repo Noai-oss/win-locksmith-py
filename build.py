@@ -1,29 +1,16 @@
-"""Build Windows CLI wheels from the verified crates.io source."""
+"""Package pinned upstream binaries or compile Locksmith from the pinned crate."""
 
 import argparse
 import json
 import os
-import struct
 import subprocess
 import tempfile
 from pathlib import Path
 
 from wheel.wheelfile import WheelFile
 
-from scripts.upstream import ROOT, read_config, source
-
-TARGETS = {
-    "win_amd64": ("x86_64-pc-windows-msvc", 0x8664),
-    "win_arm64": ("aarch64-pc-windows-msvc", 0xAA64),
-}
-
-
-def check_machine(data: bytes, platform: str):
-    # At offset 0x3C, e_lfanew points to the PE signature just before the machine ID.
-    offset = struct.unpack_from("<I", data, 0x3C)[0]
-    signature, machine = struct.unpack_from("<4sH", data, offset)
-    if data[:2] != b"MZ" or signature != b"PE\0\0" or machine != TARGETS[platform][1]:
-        raise ValueError(f"Expected a {platform} executable, got machine {machine:#x}")
+from scripts import upstream
+from scripts.upstream import ROOT, TARGETS
 
 
 def notices(crate: Path, target: str) -> bytes:
@@ -60,10 +47,14 @@ def notices(crate: Path, target: str) -> bytes:
 
 
 def package(
-    config: dict, platform: str, exe: Path, crate: Path, third_party: bytes, out: Path
+    config: dict,
+    platform: str,
+    binary: bytes,
+    crate: Path,
+    third_party: bytes,
+    out: Path,
 ) -> Path:
-    binary = exe.read_bytes()
-    check_machine(binary, platform)
+    upstream.check_machine(binary, platform)
     base = f"{config['name'].replace('-', '_')}-{config['version']}"
     tag = f"py3-none-{platform}"
     licenses = {
@@ -100,10 +91,20 @@ def package(
         return path.replace(out / path.name)
 
 
-def compile_cli(crate: Path, target: str) -> Path:
-    target_dir = ROOT / "build" / "target"
+def compile_cli(crate: Path, target: str) -> bytes:
+    # Upstream build.rs caches an absolute path to this extraction's Windows manifest.
+    target_dir = crate.parent / "target"
     subprocess.run(
-        ["cargo", "build", "--locked", "--release", "--target", target],
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--release",
+            "--target",
+            target,
+            "--bin",
+            "locksmith",
+        ],
         cwd=crate,
         check=True,
         env={
@@ -112,7 +113,15 @@ def compile_cli(crate: Path, target: str) -> Path:
             "RUSTFLAGS": "-C target-feature=+crt-static",
         },
     )
-    return target_dir / target / "release" / "locksmith.exe"
+    return (target_dir / target / "release" / "locksmith.exe").read_bytes()
+
+
+def executable(config: dict, crate: Path, platform: str) -> bytes:
+    if "release" not in config:
+        return compile_cli(crate, TARGETS[platform].triple)
+    pin = config["release"][platform]
+    print(f"Using pinned release asset {pin['asset']}")
+    return upstream.release_binary(config, pin)
 
 
 def main():
@@ -120,14 +129,13 @@ def main():
     parser.add_argument("--target", choices=TARGETS)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
-    config = read_config()
+    config = upstream.read_config()
     with tempfile.TemporaryDirectory() as temp:
-        crate = source(config, Path(temp))
+        crate = upstream.source(config, Path(temp))
         for platform in [args.target] if args.target else TARGETS:
-            target, _ = TARGETS[platform]
-            exe = compile_cli(crate, target)
-            licenses = notices(crate, target)
-            wheel = package(config, platform, exe, crate, licenses, args.output_dir)
+            binary = executable(config, crate, platform)
+            licenses = notices(crate, TARGETS[platform].triple)
+            wheel = package(config, platform, binary, crate, licenses, args.output_dir)
             print(wheel)
 
 

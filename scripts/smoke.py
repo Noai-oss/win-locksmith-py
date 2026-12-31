@@ -6,17 +6,24 @@ import os
 import subprocess
 import tempfile
 import venv
+from email.parser import BytesParser
 from pathlib import Path
 from zipfile import ZipFile
 
 
 def check_install(wheel: Path, exe: Path):
     with ZipFile(wheel) as archive:
-        [member] = [
-            n for n in archive.namelist() if n.endswith(".data/scripts/locksmith.exe")
-        ]
+        names = archive.namelist()
+        [member] = [n for n in names if n.endswith(".data/scripts/locksmith.exe")]
+        [metadata] = [n for n in names if n.endswith(".dist-info/METADATA")]
         if exe.read_bytes() != archive.read(member):
             raise RuntimeError("Installed locksmith.exe differs from the wheel")
+        version = BytesParser().parsebytes(archive.read(metadata))["Version"]
+
+    expected = f"locksmith {version}"
+    actual = subprocess.check_output([exe, "--version"], text=True, timeout=20).strip()
+    if actual != expected:
+        raise RuntimeError(f"Expected {expected!r}, got {actual!r}")
 
     help_text = subprocess.check_output([exe, "--help"], timeout=20)
     if b"--help" not in help_text or b"<PATH>" not in help_text:
